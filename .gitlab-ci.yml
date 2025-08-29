@@ -1,0 +1,87 @@
+# WORKFLOW
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: never  # Prevent pipeline run for push event
+    - when: always # Run pipeline for all other cases
+
+# STAGES
+stages:
+ - build
+ - deploy
+
+build-dev:
+  stage: build 
+  script:
+    - npm install --force
+    - npm run build:development 
+    - echo "Build Success on Development!!"
+  artifacts:
+    paths:
+      - build/
+  only:
+  - dev
+
+build-staging:
+  stage: build 
+  script:
+    - npm install --force
+    - npm run build:staging 
+    - echo "Build Success on Staging!!"
+  artifacts:
+    paths:
+      - build/
+  only:
+  - staging
+
+build-prod:
+  stage: build 
+  script:
+    - npm install --force
+    - npm run build:production 
+    - echo "Build Success on Production!!"
+  artifacts:
+    paths:
+      - build/
+  only:
+  - main
+
+deploy-dev:
+  stage: deploy
+  script:
+    - scp -r build/ ubuntu@$DEV_SVR_IP:/var/www/vshop-web-static
+    - echo "Deployment success @ development server $DEV_SVR_IP"
+  only:
+    - dev
+  environment:
+    name: development
+    url: https://web4dev.tunyat.com
+
+deploy-staging:
+  stage: deploy 
+  script:
+    - scp -r build/ ubuntu@$STAGING_SVR_IP:/var/www/vshop-web-static
+    - echo "Deployment success @ development server $STAGING_SVR_IP"
+  only:
+    - staging
+  environment:
+    name: staging
+    url: https://web4test.tunyat.com
+
+deploy-production:
+  stage: deploy
+  script:
+    - aws configure set aws_access_key_id $AWS_ACCESS_KEY_ID
+    - aws configure set aws_secret_access_key $AWS_SECRET_ACCESS_KEY
+    - aws configure set aws_default_region $AWS_DEFAULT_REGION
+    - echo "S3 Configuration Success!"
+    - aws s3 rm s3://$S3_BUCKET --recursive
+    - aws s3 sync build/ s3://$S3_BUCKET
+    - echo "Deployment success!!"
+    - aws cloudfront create-invalidation --distribution-id $CF_DISTRIBUTION_ID --paths '/*'
+    - echo "Cache Cleared!"
+  only:
+    - main
+  environment:
+    name: production
+    url: https://portal.tunyat.com
